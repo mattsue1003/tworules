@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>樂齡大腦體操 - 雙重規則篩選產生器</title>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+    <style>
+        /* --- 基礎設定 --- */
+        body { 
+            font-family: "Microsoft JhengHei", "Heiti TC", sans-serif; 
+            background: #f0f4f8; 
+            margin: 0; 
+            padding: 20px; 
+            color: #2c3e50;
+        }
+        
+        /* 藍色系主題，代表冷靜與專注 */
+        :root {
+            --primary-color: #2980b9;
+            --primary-hover: #3498db;
+            --accent-color: #e74c3c;
+            --dark-color: #2c3e50;
+        }
+
+        /* --- 控制面板 --- */
+        .controls {
+            background: white; 
+            padding: 25px; 
+            border-radius: 12px; 
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+            max-width: 900px; 
+            margin: 0 auto 30px auto; 
+            border-top: 6px solid var(--primary-color);
+        }
+        
+        .controls h2 { 
+            margin-top: 0; 
+            color: var(--dark-color);
+            display: flex; align-items: center; gap: 10px;
+        }
+
+        .designer-info {
+            margin-bottom: 20px;
+            font-size: 1.0rem;
+            color: #666;
+            border-bottom: 1px solid #eee;
+            padding-bottom: 15px;
+        }
+        .designer-info a { color: var(--primary-color); text-decoration: none; font-weight: bold; }
+
+        .control-grid { 
+            display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); 
+        }
+        
+        .control-group { display: flex; flex-direction: column; }
+        
+        label { font-weight: bold; margin-bottom: 6px; color: #444; font-size: 0.9rem; }
+        
+        input, select { 
+            padding: 10px; border: 1px solid #ddd; border-radius: 6px; 
+            font-size: 16px; background-color: #fafafa;
+        }
+
+        .rule-display {
+            grid-column: 1 / -1;
+            background: #eef7fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px dashed var(--primary-color);
+            margin-top: 10px;
+        }
+        .rule-display h3 { margin: 0 0 10px 0; font-size: 1.1rem; color: var(--primary-color); }
+        .rule-text { font-size: 1.2rem; font-weight: bold; color: #333; }
+
+        .btn-group { grid-column: 1 / -1; display: flex; gap: 15px; margin-top: 20px; flex-wrap: wrap; }
+        
+        button {
+            flex: 1; min-width: 180px; padding: 14px; border: none; border-radius: 8px; 
+            font-size: 16px; font-weight: bold; cursor: pointer; color: white;
+            transition: all 0.2s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+        }
+        button:active { transform: translateY(1px); box-shadow: none; }
+        
+        .gen-btn { background: var(--primary-color); }
+        .gen-btn:hover { background: var(--primary-hover); }
+        .print-btn { background: #34495e; }
+        .pdf-btn { background: #e67e22; }
+
+        /* --- A4 紙張樣式 --- */
+        .page-container { 
+            width: 210mm; margin: 0 auto; overflow-x: auto;
+        }
+        
+        .sheet {
+            background: white; width: 210mm; height: 297mm; 
+            padding: 15mm 20mm; box-sizing: border-box;
+            margin-bottom: 30px; box-shadow: 0 0 20px rgba(0,0,0,0.1); 
+            display: flex; flex-direction: column; position: relative;
+            min-width: 210mm;
+        }
+
+        .sheet-header { border-bottom: 2px solid #333; padding-bottom: 15px; margin-bottom: 20px; }
+        .sheet-title { text-align: center; font-size: 26pt; font-weight: 900; margin-bottom: 10px; color: #222; }
+        .sheet-info { display: flex; justify-content: space-between; font-size: 12pt; color: #555; }
+
+        /* --- 任務區塊 --- */
+        .task-area { flex-grow: 1; display: flex; flex-direction: column; }
+
+        /* 規則提示框 */
+        .instruction-box {
+            display: flex; justify-content: space-around;
+            padding: 15px; border: 2px solid #333; border-radius: 12px;
+            margin-bottom: 25px; background: #fff;
+            align-items: center;
+        }
+        .instruction-item {
+            display: flex; align-items: center; gap: 15px;
+            font-size: 16pt; font-weight: bold;
+        }
+        .instruction-icon { 
+            width: 50px; height: 50px; border: 2px solid #333; 
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 8px; font-size: 20pt;
+        }
+
+        /* 矩陣網格 */
+        .matrix-grid {
+            display: grid; 
+            grid-template-columns: repeat(8, 1fr); /* 預設 8 行 */
+            gap: 12px;
+            flex-grow: 1;
+            align-content: start;
+        }
+
+        .matrix-item {
+            aspect-ratio: 1;
+            display: flex; align-items: center; justify-content: center;
+            border: 1px solid #eee;
+            position: relative;
+        }
+
+        /* SVG 形狀樣式 */
+        .shape-svg { width: 80%; height: 80%; }
+        .shape-text { 
+            font-size: 24px; font-weight: bold; fill: #333; 
+            font-family: sans-serif;
+            dominant-baseline: middle; text-anchor: middle;
+        }
+        
+        /* 形狀顏色 (列印時保持黑白，但螢幕顯示可以有深灰) */
+        .shape-path { stroke: #333; stroke-width: 2.5; fill: none; }
+
+        /* 解答標記 */
+        .answer-mark {
+            position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0.4; pointer-events: none;
+        }
+        .mark-circle { border: 4px solid #e74c3c; border-radius: 50%; width: 100%; height: 100%; box-sizing: border-box; }
+        .mark-cross { position: relative; width: 100%; height: 100%; }
+        .mark-cross:before, .mark-cross:after {
+            content: ''; position: absolute; top: 50%; left: 50%;
+            width: 100%; height: 4px; background: #e74c3c;
+            transform: translate(-50%, -50%) rotate(45deg);
+        }
+        .mark-cross:after { transform: translate(-50%, -50%) rotate(-45deg); }
+
+
+        .sheet-footer { 
+            display: flex; justify-content: space-between; align-items: flex-end;
+            font-size: 10pt; color: #888; margin-top: auto; padding-top: 10px;
+        }
+
+        @media print {
+            @page { margin: 0; size: A4 portrait; }
+            .controls { display: none; }
+            .sheet { box-shadow: none; margin: 0; break-inside: avoid; page-break-after: always; }
+            .page-container { width: 100%; margin: 0; }
+            body { background: white; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="controls no-print">
+    <h2>🎯 雙重規則篩選產生器 (同時性注意力)</h2>
+    <div class="designer-info">
+        概念：同時運用兩條規則進行篩選，強化工作記憶與分配性注意力。<br>
+        設計者：<a href="#">愛迪樂 鍾孟修 職能治療師</a>
+    </div>
+
+    <div class="control-grid">
+        <div class="control-group">
+            <label>📝 標題</label>
+            <input type="text" id="titleInput" value="大腦雙重任務挑戰">
+        </div>
+
+        <div class="control-group">
+            <label>🚦 難度等級</label>
+            <select id="difficulty" onchange="updateRulePreview()">
+                <option value="level1">等級 1 (找形狀)</option>
+                <option value="level2" selected>等級 2 (找形狀+數字大小)</option>
+                <option value="level3">等級 3 (找形狀+奇偶數)</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>📐 排版密度</label>
+            <select id="density">
+                <option value="low">低密度 (6x8, 大圖)</option>
+                <option value="medium" selected>中密度 (8x10, 標準)</option>
+                <option value="high">高密度 (10x12, 密集)</option>
+            </select>
+        </div>
+
+        <div class="control-group">
+            <label>📄 頁數</label>
+            <input type="number" id="pageCount" value="1" min="1" max="10">
+        </div>
+
+        <div class="control-group">
+            <label>👀 解答</label>
+            <select id="answerMode">
+                <option value="end">最後彙整解答</option>
+                <option value="none">不產生解答</option>
+            </select>
+        </div>
+
+        <div class="rule-display">
+            <h3>目前規則預覽：</h3>
+            <div id="rulePreviewText" class="rule-text"></div>
+        </div>
+    </div>
+
+    <div class="btn-group">
+        <button class="gen-btn" onclick="generateSheets()">✨ 生成任務卷</button>
+        <button class="print-btn" onclick="window.print()">🖨️ 列印</button>
+        <button class="pdf-btn" id="pdfBtn" onclick="downloadPDF()">📱 下載 PDF</button>
+    </div>
+</div>
+
+<div class="page-container" id="outputArea">
+    <!-- 生成結果 -->
+</div>
+
+<script>
+    // 設定常數
+    const SHAPES = ['circle', 'square', 'triangle', 'diamond']; // 圓, 方, 三角, 菱形
+    const SHAPE_NAMES = {'circle': '圓形', 'square': '方形', 'triangle': '三角形', 'diamond': '菱形'};
+
+    // 隨機整數
+    function getRandomInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    // 隨機選取
+    function getRandomItem(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    // 更新規則預覽
+    function updateRulePreview() {
+        const level = document.getElementById('difficulty').value;
+        let text = "";
+        if (level === 'level1') {
+            text = "規則 A：圓形 ➔ 畫圈<br>規則 B：方形 ➔ 打叉";
+        } else if (level === 'level2') {
+            text = "規則 A：圓形且數字 > 5 ➔ 畫圈<br>規則 B：方形且數字 < 4 ➔ 打叉";
+        } else if (level === 'level3') {
+            text = "規則 A：圓形且是偶數 ➔ 畫圈<br>規則 B：方形且是奇數 ➔ 打叉";
+        }
+        document.getElementById('rulePreviewText').innerHTML = text + "<br><span style='font-size:0.8em; color:#666; font-weight:normal'>(實際生成時形狀會隨機變化)</span>";
+    }
+
+    // 繪製形狀 SVG
+    function getShapeSVG(type, number) {
+        let path = '';
+        // Viewbox 0 0 100 100
+        if (type === 'circle') {
+            path = '<circle cx="50" cy="50" r="40" class="shape-path" />';
+        } else if (type === 'square') {
+            path = '<rect x="15" y="15" width="70" height="70" class="shape-path" />';
+        } else if (type === 'triangle') {
+            path = '<polygon points="50,10 10,85 90,85" class="shape-path" />';
+        } else if (type === 'diamond') {
+            path = '<polygon points="50,10 90,50 50,90 10,50" class="shape-path" />';
+        }
+
+        return `
+            <svg viewBox="0 0 100 100" class="shape-svg">
+                ${path}
+                <text x="50" y="55" class="shape-text">${number}</text>
+            </svg>
+        `;
+    }
+
+    // 產生邏輯
+    function generateSheets() {
+        const title = document.getElementById('titleInput').value;
+        const difficulty = document.getElementById('difficulty').value;
+        const density = document.getElementById('density').value;
+        const pages = parseInt(document.getElementById('pageCount').value);
+        const answerMode = document.getElementById('answerMode').value;
+        const container = document.getElementById('outputArea');
+
+        container.innerHTML = '';
+        let allAnswers = [];
+
+        // 設定密度參數
+        let rows, cols, gridStyle;
+        if (density === 'low') { rows = 6; cols = 6; gridStyle = "grid-template-columns: repeat(6, 1fr); gap: 15px;"; }
+        else if (density === 'medium') { rows = 9; cols = 8; gridStyle = "grid-template-columns: repeat(8, 1fr); gap: 10px;"; }
+        else { rows = 12; cols = 10; gridStyle = "grid-template-columns: repeat(10, 1fr); gap: 8px;"; }
+
+        for (let i = 1; i <= pages; i++) {
+            // 1. 隨機決定本頁的規則
+            // 選兩個不同的形狀
+            let shuffledShapes = [...SHAPES].sort(() => 0.5 - Math.random());
+            let targetShape1 = shuffledShapes[0];
+            let targetShape2 = shuffledShapes[1];
+
+            let rule1, rule2; // 用於判斷的函數
+            let ruleDesc1, ruleDesc2; // 用於顯示的描述
+
+            // 定義規則
+            if (difficulty === 'level1') {
+                rule1 = (s, n) => s === targetShape1;
+                ruleDesc1 = `看到【${SHAPE_NAMES[targetShape1]}】請畫 ○`;
+                
+                rule2 = (s, n) => s === targetShape2;
+                ruleDesc2 = `看到【${SHAPE_NAMES[targetShape2]}】請打 ✕`;
+            } 
+            else if (difficulty === 'level2') {
+                rule1 = (s, n) => s === targetShape1 && n >= 6;
+                ruleDesc1 = `看到【${SHAPE_NAMES[targetShape1]}且數字大於 5】請畫 ○`;
+                
+                rule2 = (s, n) => s === targetShape2 && n <= 4;
+                ruleDesc2 = `看到【${SHAPE_NAMES[targetShape2]}且數字小於 5】請打 ✕`;
+            }
+            else if (difficulty === 'level3') {
+                rule1 = (s, n) => s === targetShape1 && n % 2 === 0;
+                ruleDesc1 = `看到【${SHAPE_NAMES[targetShape1]}且數字是偶數】請畫 ○`;
+                
+                rule2 = (s, n) => s === targetShape2 && n % 2 !== 0;
+                ruleDesc2 = `看到【${SHAPE_NAMES[targetShape2]}且數字是奇數】請打 ✕`;
+            }
+
+            // 2. 生成矩陣數據
+            let totalCells = rows * cols;
+            let items = [];
+            
+            for (let k = 0; k < totalCells; k++) {
+                let s = getRandomItem(SHAPES);
+                let n = getRandomInt(1, 9);
+                
+                // 為了避免目標太少，強制增加機率
+                if (Math.random() < 0.25) s = targetShape1;
+                if (Math.random() < 0.25) s = targetShape2;
+
+                // 檢查符合哪個規則
+                let isTarget1 = rule1(s, n);
+                let isTarget2 = rule2(s, n);
+
+                // 確保一個項目不會同時符合兩個規則（邏輯上形狀不同就不會，但若規則改複雜可能需要）
+                // 這裡形狀互斥，所以安全
+
+                items.push({ shape: s, number: n, t1: isTarget1, t2: isTarget2 });
+            }
+
+            // 3. 渲染 HTML
+            let gridHtml = `<div class="matrix-grid" style="${gridStyle}">`;
+            let ansGridHtml = `<div class="matrix-grid" style="${gridStyle}">`;
+
+            items.forEach(item => {
+                let svg = getShapeSVG(item.shape, item.number);
+                
+                // 題目格
+                gridHtml += `<div class="matrix-item">${svg}</div>`;
+
+                // 解答格
+                let mark = '';
+                if (item.t1) mark = '<div class="answer-mark"><div class="mark-circle"></div></div>';
+                if (item.t2) mark = '<div class="answer-mark"><div class="mark-cross"></div></div>';
+                ansGridHtml += `<div class="matrix-item">${svg}${mark}</div>`;
+            });
+
+            gridHtml += `</div>`;
+            ansGridHtml += `</div>`;
+
+            // 規則說明區塊 HTML
+            let instructionHtml = `
+                <div class="instruction-box">
+                    <div class="instruction-item">
+                        任務一：${ruleDesc1}
+                    </div>
+                    <div style="width: 2px; height: 40px; background: #ddd;"></div>
+                    <div class="instruction-item">
+                        任務二：${ruleDesc2}
+                    </div>
+                </div>
+            `;
+
+            // 建立頁面
+            const createSheet = (isAnswer, contentGrid) => {
+                const div = document.createElement('div');
+                div.className = 'sheet';
+                div.innerHTML = `
+                    <div class="sheet-header">
+                        <div class="sheet-title">${title} ${isAnswer ? '- 解答' : ''}</div>
+                        <div class="sheet-info">
+                            <span>姓名：__________</span>
+                            <span>日期：____/____/____</span>
+                            <span>用時：______</span>
+                        </div>
+                    </div>
+                    <div class="task-area">
+                        ${instructionHtml}
+                        ${contentGrid}
+                    </div>
+                    <div class="sheet-footer">
+                        <span>第 ${i} 頁${isAnswer ? '解答' : ''}</span>
+                        <span>設計：愛迪樂 鍾孟修 職能治療師</span>
+                    </div>
+                `;
+                return div;
+            };
+
+            container.appendChild(createSheet(false, gridHtml));
+            if (answerMode === 'end') {
+                allAnswers.push(createSheet(true, ansGridHtml));
+            }
+        }
+
+        // 附加解答
+        allAnswers.forEach(sheet => container.appendChild(sheet));
+    }
+
+    // PDF 下載功能
+    async function downloadPDF() {
+        const { jsPDF } = window.jspdf;
+        const btn = document.getElementById('pdfBtn');
+        const originalText = btn.innerText;
+        const title = document.getElementById('titleInput').value;
+        const sheets = document.querySelectorAll('.sheet');
+        
+        btn.disabled = true;
+
+        try {
+            const pdf = new jsPDF('p', 'mm', 'a4');
+            const pageWidth = 210;
+            const pageHeight = 297;
+
+            for (let i = 0; i < sheets.length; i++) {
+                btn.innerText = `⏳ 轉檔中 ${i + 1} / ${sheets.length}...`;
+                const sheet = sheets[i];
+                
+                // 複製節點以避免影響畫面顯示，並強制樣式
+                const clone = sheet.cloneNode(true);
+                clone.style.width = '210mm';
+                clone.style.height = '297mm';
+                clone.style.position = 'fixed'; 
+                clone.style.top = '-10000px'; 
+                clone.style.left = '0';
+                document.body.appendChild(clone);
+
+                const canvas = await html2canvas(clone, {
+                    scale: 2, // 提高解析度
+                    useCORS: true,
+                    logging: false
+                });
+
+                document.body.removeChild(clone);
+
+                const imgData = canvas.toDataURL('image/jpeg', 0.9);
+                if (i > 0) pdf.addPage();
+                pdf.addImage(imgData, 'JPEG', 0, 0, pageWidth, pageHeight);
+            }
+
+            btn.innerText = "💾 下載中...";
+            pdf.save(title + '.pdf');
+
+        } catch (err) {
+            console.error(err);
+            alert("PDF 產生失敗，建議使用電腦版 Chrome 瀏覽器操作。");
+        } finally {
+            btn.innerText = originalText;
+            btn.disabled = false;
+        }
+    }
+
+    // 初始載入
+    window.onload = () => {
+        updateRulePreview();
+        generateSheets();
+    };
+</script>
+
+</body>
+</html>
